@@ -1,29 +1,42 @@
-name: macOS VNC
+name: macOS Tailscale VNC
 
 on:
   workflow_dispatch:
 
 jobs:
-  build:
+  macos-desktop:
     runs-on: macos-latest
-    timeout-minutes: 360
-
+    timeout-minutes: 60
     steps:
-      - name: Enable VNC and create user
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ""
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: ""
+
+      - name: Enable macOS Screen Sharing & Wake Display
         run: |
           sudo dscl . -create /Users/vncuser
           sudo dscl . -create /Users/vncuser UserShell /bin/bash
           sudo dscl . -create /Users/vncuser RealName "VNC User"
-          sudo dscl . -create /Users/vncuser UniqueID "1001"
+          sudo dscl . -create /Users/vncuser UniqueID 550
           sudo dscl . -create /Users/vncuser PrimaryGroupID 20
           sudo dscl . -create /Users/vncuser NFSHomeDirectory /Users/vncuser
+          sudo createhomedir -c -u vncuser > /dev/null 2>&1 || true
           sudo dscl . -passwd /Users/vncuser "${{ secrets.VNC_USER_PASSWORD }}"
-          sudo dscl . -append /Groups/admin GroupMembership vncuser
-          sudo createhomedir -c -u vncuser > /dev/null
-          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart -activate -configure -access -on -clientopts -setvnclegacy -vnclegacy yes -clientopts -setvncpw -vncpw "${{ secrets.VNC_USER_PASSWORD }}" -restart -agent -privs -all
+          sudo dseditgroup -o edit -a vncuser -t user admin
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
+            -activate -configure -access -on \
+            -users vncuser -privs -all \
+            -restart -agent -menu
+          caffeinate -u -t 5
 
-      - name: Install cloudflared
-        run: brew install cloudflared
+      - name: Install & Start Browser VNC (noVNC)
+        run: |
+          brew install novnc
+          echo "=========================================="
+          echo "OPEN IN CHROME: http://$(tailscale ip -4):6080/vnc.html"
+          echo "=========================================="
+          $(brew --prefix)/opt/novnc/share/novnc/utils/novnc_proxy --vnc localhost:5900 --listen 6080
 
-      - name: Start Cloudflare tunnel
-        run: cloudflared tunnel --url tcp://localhost:5900
