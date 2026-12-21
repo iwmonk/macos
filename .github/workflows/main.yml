@@ -5,7 +5,8 @@ on:
 
 jobs:
   macos-desktop:
-    runs-on: macos-15
+    runs-on: runs-on: macos-15-intel
+
     timeout-minutes: 60
     steps:
       - name: Connect to Tailscale
