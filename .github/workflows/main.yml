@@ -1,12 +1,11 @@
-name: macOS Tailscale VNC
+name: Windows Tailscale RDP
 
 on:
   workflow_dispatch:
 
 jobs:
-  macos-desktop:
-runs-on: macos-15-intel
-
+  windows-desktop:
+    runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - name: Connect to Tailscale
@@ -16,27 +15,18 @@ runs-on: macos-15-intel
           authkey: ${{ secrets.TS_AUTHKEY }}
           tags: ""
 
-      - name: Enable macOS Screen Sharing & Wake Display
+      - name: Enable RDP & Create User
+        shell: pwsh
         run: |
-          sudo dscl . -create /Users/vncuser
-          sudo dscl . -create /Users/vncuser UserShell /bin/bash
-          sudo dscl . -create /Users/vncuser RealName "VNC User"
-          sudo dscl . -create /Users/vncuser UniqueID 550
-          sudo dscl . -create /Users/vncuser PrimaryGroupID 20
-          sudo dscl . -create /Users/vncuser NFSHomeDirectory /Users/vncuser
-          sudo createhomedir -c -u vncuser > /dev/null 2>&1 || true
-          sudo dscl . -passwd /Users/vncuser "${{ secrets.VNC_USER_PASSWORD }}"
-          sudo dseditgroup -o edit -a vncuser -t user admin
-          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
-            -activate -configure -access -on \
-            -users vncuser -privs -all \
-            -restart -agent -menu
-          caffeinate -u -t 5
+          net user rdpuser "${{ secrets.VNC_USER_PASSWORD }}" /add /y
+          net localgroup Administrators rdpuser /add
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Write-Host "=========================================="
+          Write-Host "CONNECT VIA RDP TO: $(tailscale ip -4)"
+          Write-Host "Username: rdpuser"
+          Write-Host "=========================================="
 
-      - name: Install & Start Browser VNC (noVNC)
-        run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install novnc
-          echo "=========================================="
-          echo "OPEN IN CHROME: http://$(tailscale ip -4):6080/vnc.html"
-          echo "=========================================="
-          $(brew --prefix)/opt/novnc/share/novnc/utils/novnc_proxy --vnc localhost:5900 --listen 6080
+      - name: Keep Session Alive
+        shell: pwsh
+        run: Start-Sleep -Seconds 3300
