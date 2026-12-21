@@ -5,7 +5,7 @@ on:
 
 jobs:
   macos-desktop:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Connect to Tailscale
@@ -34,9 +34,8 @@ jobs:
 
       - name: Install & Start Browser VNC (noVNC)
         run: |
-          brew install novnc
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install novnc
           echo "=========================================="
           echo "OPEN IN CHROME: http://$(tailscale ip -4):6080/vnc.html"
           echo "=========================================="
           $(brew --prefix)/opt/novnc/share/novnc/utils/novnc_proxy --vnc localhost:5900 --listen 6080
-
